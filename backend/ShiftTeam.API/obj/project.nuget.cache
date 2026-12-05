@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "r6XPSKy0QLo=",
+  "dgSpecHash": "QT9USTaDUuo=",
   "success": true,
   "projectFilePath": "C:\\Users\\Admin\\Documents\\ПД 2026\\ShiftTeam\\backend\\ShiftTeam.API\\ShiftTeam.API.csproj",
   "expectedPackageFiles": [
@@ -43,35 +43,10 @@
     "C:\\Users\\Admin\\.nuget\\packages\\system.formats.nrbf\\9.0.0\\system.formats.nrbf.9.0.0.nupkg.sha512",
     "C:\\Users\\Admin\\.nuget\\packages\\system.reflection.metadataloadcontext\\7.0.0\\system.reflection.metadataloadcontext.7.0.0.nupkg.sha512",
     "C:\\Users\\Admin\\.nuget\\packages\\system.resources.extensions\\9.0.0\\system.resources.extensions.9.0.0.nupkg.sha512",
-    "C:\\Users\\Admin\\.nuget\\packages\\system.security.cryptography.pkcs\\9.0.0\\system.security.cryptography.pkcs.9.0.0.nupkg.sha512",
+    "C:\\Users\\Admin\\.nuget\\packages\\system.security.cryptography.pkcs\\9.0.21\\system.security.cryptography.pkcs.9.0.21.nupkg.sha512",
     "C:\\Users\\Admin\\.nuget\\packages\\system.security.cryptography.protecteddata\\9.0.0\\system.security.cryptography.protecteddata.9.0.0.nupkg.sha512",
     "C:\\Users\\Admin\\.nuget\\packages\\system.security.permissions\\9.0.0\\system.security.permissions.9.0.0.nupkg.sha512",
     "C:\\Users\\Admin\\.nuget\\packages\\system.windows.extensions\\9.0.0\\system.windows.extensions.9.0.0.nupkg.sha512"
   ],
-  "logs": [
-    {
-      "code": "NU1902",
-      "level": "Warning",
-      "message": "У пакета \"System.Security.Cryptography.Pkcs\" 9.0.0 есть известная уязвимость https://github.com/advisories/GHSA-2fmv-rv2c-59x7 (уровень серьезности: средний уровень)",
-      "projectPath": "C:\\Users\\Admin\\Documents\\ПД 2026\\ShiftTeam\\backend\\ShiftTeam.API\\ShiftTeam.API.csproj",
-      "warningLevel": 1,
-      "filePath": "C:\\Users\\Admin\\Documents\\ПД 2026\\ShiftTeam\\backend\\ShiftTeam.API\\ShiftTeam.API.csproj",
-      "libraryId": "System.Security.Cryptography.Pkcs",
-      "targetGraphs": [
-        "net10.0"
-      ]
-    },
-    {
-      "code": "NU1903",
-      "level": "Warning",
-      "message": "У пакета \"System.Security.Cryptography.Pkcs\" 9.0.0 есть известная уязвимость https://github.com/advisories/GHSA-846f-f764-76mx (уровень серьезности: высокий уровень)",
-      "projectPath": "C:\\Users\\Admin\\Documents\\ПД 2026\\ShiftTeam\\backend\\ShiftTeam.API\\ShiftTeam.API.csproj",
-      "warningLevel": 1,
-      "filePath": "C:\\Users\\Admin\\Documents\\ПД 2026\\ShiftTeam\\backend\\ShiftTeam.API\\ShiftTeam.API.csproj",
-      "libraryId": "System.Security.Cryptography.Pkcs",
-      "targetGraphs": [
-        "net10.0"
-      ]
-    }
-  ]
+  "logs": []
 }
