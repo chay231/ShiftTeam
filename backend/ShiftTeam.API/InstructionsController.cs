@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
-using ShiftTeam.Api.Models; 
+using Microsoft.EntityFrameworkCore;
+using ShiftTeam.Api.Data;
+using ShiftTeam.API.Models;
 
 namespace ShiftTeam.API.Controllers;
 
@@ -7,38 +9,41 @@ namespace ShiftTeam.API.Controllers;
 [Route("api/[controller]")]
 public class InstructionsController : ControllerBase
 {
-    [HttpGet("{id}")]
-    public ActionResult<Instruction> GetInstruction(int id)
-    {
-        var mockInstruction = new Instruction
-        {
-            Id = id,
-            Title = "Замена свечей зажигания",
-            CarModel = "Lada Vesta 1.6",
-            Model3dUrl = "/models/engine_block.glb",
-            Steps = new List<InstructionStep>
-            {
-                new()
-                {
-                    Id = 1,
-                    StepNumber = 1,
-                    Title = "Снятие защитного кожуха",
-                    Description = "Потяните пластиковую крышку двигателя вверх, чтобы отсоединить ее от четырех резиновых фиксаторов.",
-                    Image2dUrl = "/images/step1.jpg",
-                    InstructionId = id
-                },
-                new()
-                {
-                    Id = 2,
-                    StepNumber = 2,
-                    Title = "Отключение катушек зажигания",
-                    Description = "Нажмите на фиксатор разъема и аккуратно снимите клемму с катушки.",
-                    Image2dUrl = "/images/step2.jpg",
-                    InstructionId = id
-                }
-            }
-        };
+    private readonly AppDbContext _context;
 
-        return Ok(mockInstruction);
+    public InstructionsController(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<object>>> GetAllInstructions()
+    {
+        var instructions = await _context.Instructions
+            .Select(i => new
+            {
+                i.Id,
+                i.Title,
+                i.CarModel,
+                i.Model3dUrl
+            })
+            .ToListAsync();
+
+        return Ok(instructions);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<Instruction>> GetInstruction(int id)
+    {
+        var instruction = await _context.Instructions
+            .Include(i => i.Steps.OrderBy(s => s.StepNumber)) 
+            .FirstOrDefaultAsync(i => i.Id == id);
+
+        if (instruction == null)
+        {
+            return NotFound(new { message = $"Инструкция с ID {id} не найдена" });
+        }
+
+        return Ok(instruction);
     }
 }

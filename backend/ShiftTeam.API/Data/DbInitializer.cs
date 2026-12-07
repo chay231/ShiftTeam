@@ -1,18 +1,17 @@
-using ShiftTeam.Api.Models;
+using ShiftTeam.Api.Data;
+using ShiftTeam.API.Models;
 
-namespace ShiftTeam.Api.Data;
+namespace ShiftTeam.API.Data;
 
 public static class DbInitializer
 {
     public static void Seed(AppDbContext context)
     {
-        // Проверяем: если в таблице Instructions уже есть хотя бы одна запись — ничего не делаем
         if (context.Instructions.Any())
         {
             return;
         }
 
-        // Создаем вашу эталонную инструкцию для нулевой версии (MVP)
         var demoInstruction = new Instruction
         {
             Title = "Замена свечей зажигания",
