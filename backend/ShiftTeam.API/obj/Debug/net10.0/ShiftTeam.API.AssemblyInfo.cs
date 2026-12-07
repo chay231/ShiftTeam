@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ShiftTeam.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4b4bb88476ff198df6bd7e305b99ef616096a77f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+67e86684bb66d052a3d9fab7a5d40ad18d65d764")]
 [assembly: System.Reflection.AssemblyProductAttribute("ShiftTeam.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ShiftTeam.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

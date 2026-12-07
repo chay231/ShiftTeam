@@ -5,7 +5,7 @@ using ShiftTeam.API.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Настройка CORS: разрешаем запросы от фронтенда (React)
+// 1. Настройка CORS: разрешаем запросы от фронтенда
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
@@ -16,7 +16,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-// 2. Контроллеры с защитой от циклических ссылок (исправляет ошибки Swagger и JSON)
+// 2. Контроллеры с защитой от циклических ссылок 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
@@ -43,7 +43,7 @@ app.UseHttpsRedirection();
 // Применяем правильную политику CORS 
 app.UseCors("AllowAll");
 
-// Настройка раздачи 3D-моделей (.glb) и 2D-картинок из папки wwwroot
+// Настройка раздачи 3D-моделей и 2D-картинок из папки wwwroot
 var provider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 provider.Mappings[".glb"] = "model/gltf-binary";
 provider.Mappings[".gltf"] = "model/gltf+json";
