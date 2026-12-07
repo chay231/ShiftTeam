@@ -1,17 +1,15 @@
 using Microsoft.AspNetCore.Mvc;
-using ShiftTeam.Api.Models; // Проверьте регистр (Api или API)
+using ShiftTeam.Api.Models; 
 
-namespace ShiftTeam.Api.Controllers;
+namespace ShiftTeam.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 public class InstructionsController : ControllerBase
 {
-    // Этот метод сработает, когда фронтенд сделает запрос GET /api/instructions/1
     [HttpGet("{id}")]
     public ActionResult<Instruction> GetInstruction(int id)
     {
-        // Временные тестовые данные (заглушка), чтобы фронтенд мог начать верстку
         var mockInstruction = new Instruction
         {
             Id = id,
