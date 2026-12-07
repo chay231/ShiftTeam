@@ -1,4 +1,4 @@
-namespace ShiftTeam.Api.Models;
+namespace ShiftTeam.API.Models;
 
 public class Instruction
 {

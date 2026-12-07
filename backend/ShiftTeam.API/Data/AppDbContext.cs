@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using ShiftTeam.Api.Models;
+using ShiftTeam.API.Models;
 
 namespace ShiftTeam.Api.Data;
 
