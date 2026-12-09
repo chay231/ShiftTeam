@@ -152,3 +152,48 @@ export function pickPart(
   const hits = raycaster.intersectObjects(meshes, false);
   return hits.length > 0 ? hits[0].object.name : null;
 }
+
+/** Dispose geometries, materials, textures, and animation caches for a loaded engine. */
+export function disposeEngine(loaded: LoadedEngine): void {
+  loaded.mixer.stopAllAction();
+  loaded.mixer.uncacheRoot(loaded.scene);
+
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+
+  loaded.scene.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) {
+      return;
+    }
+    if (mesh.geometry) {
+      geometries.add(mesh.geometry);
+    }
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of list) {
+      if (!mat) {
+        continue;
+      }
+      materials.add(mat);
+      for (const value of Object.values(mat as unknown as Record<string, unknown>)) {
+        if (value instanceof THREE.Texture) {
+          textures.add(value);
+        }
+      }
+    }
+  });
+
+  for (const geometry of geometries) {
+    const bvhGeometry = geometry as THREE.BufferGeometry & {boundsTree?: {dispose?: () => void}};
+    bvhGeometry.boundsTree?.dispose?.();
+    bvhGeometry.boundsTree = undefined;
+    geometry.dispose();
+  }
+  for (const texture of textures) {
+    texture.dispose();
+  }
+  for (const material of materials) {
+    material.dispose();
+  }
+}

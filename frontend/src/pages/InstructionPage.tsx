@@ -3,7 +3,7 @@
  * schemes with lightbox zoom, and part selection gate.
  */
 
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useParams} from 'react-router-dom';
 
 import {AspectRatio} from '@astryxdesign/core/AspectRatio';
@@ -35,7 +35,10 @@ import type {Instruction, InstructionStep, PartEntry, PartsManifest} from '../da
 import {stepImageUrl} from '../data/types';
 
 import {AppLink} from '../components/layout/AppLink';
-import {EngineViewer} from '../viewer/EngineViewer';
+
+const EngineViewer = lazy(() =>
+  import('../viewer/EngineViewer').then((module) => ({default: module.EngineViewer})),
+);
 
 const SPARK_PLUG_GROUP = 'spark-plug';
 
@@ -444,23 +447,31 @@ export function InstructionPage() {
                   >
                     <div style={{flex: 1, minHeight: 0, height: '100%'}}>
                       {manifest ? (
-                        <EngineViewer
-                          manifest={manifest}
-                          modelUrl={resolvedModelUrl}
-                          activeStep={activeStep}
-                          isUnlocked={isUnlocked}
-                          selectedParts={selectedParts}
-                          onSelectPart={togglePart}
-                          isPlaying={isPlaying}
-                          replayToken={replayToken}
-                          onTogglePlay={() => setIsPlaying((p) => !p)}
-                          onAnimationComplete={handleAnimationComplete}
-                          isXray={isXray}
-                          onToggleXray={() => setIsXray((x) => !x)}
-                          detailLevel={prefs.detailLevel}
-                          showHints={prefs.showHints}
-                          autoFocusCamera={prefs.autoFocusCamera}
-                        />
+                        <Suspense
+                          fallback={
+                            <VStack hAlign="center" vAlign="center" height="100%">
+                              <Spinner label="Загрузка 3D-вьюера" />
+                            </VStack>
+                          }
+                        >
+                          <EngineViewer
+                            manifest={manifest}
+                            modelUrl={resolvedModelUrl}
+                            activeStep={activeStep}
+                            isUnlocked={isUnlocked}
+                            selectedParts={selectedParts}
+                            onSelectPart={togglePart}
+                            isPlaying={isPlaying}
+                            replayToken={replayToken}
+                            onTogglePlay={() => setIsPlaying((p) => !p)}
+                            onAnimationComplete={handleAnimationComplete}
+                            isXray={isXray}
+                            onToggleXray={() => setIsXray((x) => !x)}
+                            detailLevel={prefs.detailLevel}
+                            showHints={prefs.showHints}
+                            autoFocusCamera={prefs.autoFocusCamera}
+                          />
+                        </Suspense>
                       ) : (
                         <VStack hAlign="center" vAlign="center" height="100%">
                           <Spinner label="Загрузка 3D-модели" />

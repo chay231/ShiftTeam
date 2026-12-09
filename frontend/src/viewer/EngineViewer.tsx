@@ -27,12 +27,34 @@ import {VStack} from '@astryxdesign/core/VStack';
 
 import {Eye, Focus, Pause, Play, RotateCcw, ZoomIn, ZoomOut} from 'lucide-react';
 
-import {loadEngine, pickPart, stepRange} from './engine';
+import {disposeEngine, loadEngine, pickPart, stepRange} from './engine';
 import type {LoadedEngine} from './engine';
 import type {DetailLevel} from '../data/preferences';
 import type {PartEntry, PartsManifest} from '../data/types';
 
 const HIGHLIGHT_COLOR = new THREE.Color('#9CC3FF');
+
+function cloneMaterialEntry(
+  mat: THREE.Material | THREE.Material[],
+  transform: (cloned: THREE.MeshStandardMaterial) => void,
+): THREE.Material | THREE.Material[] {
+  const apply = (src: THREE.Material) => {
+    const cloned = (src as THREE.MeshStandardMaterial).clone();
+    transform(cloned);
+    return cloned;
+  };
+  return Array.isArray(mat) ? mat.map(apply) : apply(mat);
+}
+
+function disposeMaterialEntry(entry: THREE.Material | THREE.Material[]) {
+  if (Array.isArray(entry)) {
+    for (const m of entry) {
+      m.dispose();
+    }
+  } else {
+    entry.dispose();
+  }
+}
 
 type OrbitControlsRef = React.RefObject<OrbitControlsImpl | null>;
 
@@ -193,9 +215,13 @@ function EngineScene({
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const originalMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
+  const selectedMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
+  const hoveredMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
+  const xrayMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
   const actionRef = useRef<THREE.AnimationAction | null>(null);
   const rangeRef = useRef<{from: number; to: number} | null>(null);
   const finishedRef = useRef(false);
+  const lastTickMsRef = useRef<number | null>(null);
 
   useEffect(() => {
     const action = engine.mixer.clipAction(engine.clip);
@@ -229,6 +255,9 @@ function EngineScene({
     engine.mixer.update(0);
     if (!isPlaying || !isUnlocked) {
       action.paused = true;
+      lastTickMsRef.current = null;
+    } else {
+      lastTickMsRef.current = performance.now();
     }
   }, [activeStep, engine, isUnlocked, replayToken]);
 
@@ -249,26 +278,46 @@ function EngineScene({
       action.time = from;
       action.play();
       engine.mixer.update(0);
-    } else if (action) {
+      lastTickMsRef.current = performance.now();
+    } else {
       action.paused = !isPlaying || !isUnlocked || finishedRef.current;
+      lastTickMsRef.current = action.paused ? null : performance.now();
     }
   }, [engine, isPlaying, isUnlocked]);
 
-  useFrame((_, delta) => {
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      lastTickMsRef.current =
+        !document.hidden && isPlaying && isUnlocked && !finishedRef.current
+          ? performance.now()
+          : null;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [isPlaying, isUnlocked]);
+
+  useFrame(() => {
     const action = actionRef.current;
     const range = rangeRef.current;
-    if (!isPlaying || !isUnlocked || finishedRef.current) {
+    if (!isPlaying || !isUnlocked || finishedRef.current || document.hidden) {
+      lastTickMsRef.current = null;
       return;
     }
     if (!action || !range) {
       return;
     }
+    const now = performance.now();
+    const prev = lastTickMsRef.current;
+    lastTickMsRef.current = now;
+    const dt = prev === null ? 0 : Math.max(0, (now - prev) / 1000);
+
     action.paused = false;
-    engine.mixer.update(Math.min(delta, 0.25));
+    engine.mixer.update(dt);
 
     if (range.to <= range.from) {
       finishedRef.current = true;
       action.paused = true;
+      lastTickMsRef.current = null;
       onAnimationComplete?.();
       return;
     }
@@ -279,26 +328,82 @@ function EngineScene({
       engine.mixer.update(0);
       action.paused = true;
       finishedRef.current = true;
+      lastTickMsRef.current = null;
       onAnimationComplete?.();
     }
   });
 
-  // Store original materials once per mesh
+  // Cache original and highlight material variants once per engine and dispose clones on cleanup
   useEffect(() => {
+    const origMap = originalMaterials.current;
+    const selMap = selectedMaterials.current;
+    const hovMap = hoveredMaterials.current;
+    const xrayMap = xrayMaterials.current;
+
     engine.scene.traverse((object) => {
       const mesh = object as THREE.Mesh;
-      if (mesh.isMesh && !originalMaterials.current.has(mesh.uuid)) {
-        originalMaterials.current.set(mesh.uuid, mesh.material);
+      if (!mesh.isMesh) {
+        return;
+      }
+      if (!origMap.has(mesh.uuid)) {
+        origMap.set(mesh.uuid, mesh.material);
+      }
+      const orig = origMap.get(mesh.uuid);
+      if (!orig) {
+        return;
+      }
+      if (engine.pickables.has(mesh.name)) {
+        if (!selMap.has(mesh.uuid)) {
+          selMap.set(
+            mesh.uuid,
+            cloneMaterialEntry(orig, (m) => {
+              m.emissive = HIGHLIGHT_COLOR;
+              m.emissiveIntensity = 0.65;
+            }),
+          );
+        }
+        if (!hovMap.has(mesh.uuid)) {
+          hovMap.set(
+            mesh.uuid,
+            cloneMaterialEntry(orig, (m) => {
+              m.emissive = HIGHLIGHT_COLOR;
+              m.emissiveIntensity = 0.45;
+            }),
+          );
+        }
       }
     });
+
+    return () => {
+      engine.scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) {
+          return;
+        }
+        const orig = origMap.get(mesh.uuid);
+        if (orig) {
+          mesh.material = orig;
+        }
+      });
+      for (const mat of selMap.values()) {
+        disposeMaterialEntry(mat);
+      }
+      for (const mat of hovMap.values()) {
+        disposeMaterialEntry(mat);
+      }
+      for (const mat of xrayMap.values()) {
+        disposeMaterialEntry(mat);
+      }
+      origMap.clear();
+      selMap.clear();
+      hovMap.clear();
+      xrayMap.clear();
+    };
   }, [engine]);
 
-  // Apply X-ray transparency on non-pickable meshes & highlight on pickable meshes
+  // Swap cached material variants without cloning on hover/selection/X-ray toggles
   useEffect(() => {
-    const highlighted = new Set<string>(selectedParts);
-    if (hovered) {
-      highlighted.add(hovered);
-    }
+    const selectedSet = new Set<string>(selectedParts);
 
     engine.scene.traverse((object) => {
       const mesh = object as THREE.Mesh;
@@ -311,17 +416,10 @@ function EngineScene({
       }
 
       if (engine.pickables.has(mesh.name)) {
-        if (highlighted.has(mesh.name)) {
-          const isHov = hovered === mesh.name;
-          const cloneMaterial = (mat: THREE.Material) => {
-            const m = (mat as THREE.MeshStandardMaterial).clone();
-            m.emissive = HIGHLIGHT_COLOR;
-            m.emissiveIntensity = selectedParts.includes(mesh.name) ? 0.65 : isHov ? 0.45 : 0.0;
-            return m;
-          };
-          mesh.material = Array.isArray(original)
-            ? original.map(cloneMaterial)
-            : cloneMaterial(original);
+        if (selectedSet.has(mesh.name)) {
+          mesh.material = selectedMaterials.current.get(mesh.uuid) ?? original;
+        } else if (hovered === mesh.name) {
+          mesh.material = hoveredMaterials.current.get(mesh.uuid) ?? original;
         } else {
           mesh.material = original;
         }
@@ -329,14 +427,16 @@ function EngineScene({
       }
 
       if (isXray) {
-        const ghost = (mat: THREE.Material) => {
-          const m = (mat as THREE.MeshStandardMaterial).clone();
-          m.transparent = true;
-          m.opacity = 0.16;
-          m.depthWrite = false;
-          return m;
-        };
-        mesh.material = Array.isArray(original) ? original.map(ghost) : ghost(original);
+        let xray = xrayMaterials.current.get(mesh.uuid);
+        if (!xray) {
+          xray = cloneMaterialEntry(original, (m) => {
+            m.transparent = true;
+            m.opacity = 0.16;
+            m.depthWrite = false;
+          });
+          xrayMaterials.current.set(mesh.uuid, xray);
+        }
+        mesh.material = xray;
       } else {
         mesh.material = original;
       }
@@ -433,6 +533,7 @@ export function EngineViewer({
 
   useEffect(() => {
     let cancelled = false;
+    let activeLoaded: LoadedEngine | null = null;
     setProgress(0);
     setError(null);
 
@@ -447,8 +548,10 @@ export function EngineViewer({
     )
       .then((loaded) => {
         if (cancelled) {
+          disposeEngine(loaded);
           return;
         }
+        activeLoaded = loaded;
         setEngine(loaded);
         setProgress(null);
       })
@@ -464,6 +567,11 @@ export function EngineViewer({
 
     return () => {
       cancelled = true;
+      if (activeLoaded) {
+        disposeEngine(activeLoaded);
+        activeLoaded = null;
+      }
+      setEngine(null);
     };
   }, [manifest, modelUrl, onError]);
 

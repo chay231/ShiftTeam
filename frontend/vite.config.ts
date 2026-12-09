@@ -17,15 +17,7 @@ export default defineConfig(({mode}) => {
     preview: {proxy: backendProxy},
     build: {
       target: 'es2022',
-      chunkSizeWarningLimit: 1200,
-      rollupOptions: {
-        output: {
-          manualChunks: {
-            three: ['three'],
-            fiber: ['@react-three/fiber', '@react-three/drei'],
-          },
-        },
-      },
+      chunkSizeWarningLimit: 1600,
     },
   };
 });
