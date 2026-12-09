@@ -6,32 +6,44 @@
  * modes.
  */
 
+import {Fragment} from 'react';
+import {matchesSearchWord, tokenizeSearchQuery} from '../../data/search';
+
+const WORD_PART_RE = /([\p{L}\p{N}]+)/gu;
+
 export function createHighlighter(needle: string) {
-  const trimmed = needle.trim();
+  const queryTokens = tokenizeSearchQuery(needle);
 
   return (text: string): React.ReactNode => {
-    if (!trimmed) {
+    if (queryTokens.length === 0) {
       return text;
     }
-    const index = text.toLowerCase().indexOf(trimmed.toLowerCase());
-    if (index < 0) {
+    const parts = text.split(WORD_PART_RE);
+    if (parts.length <= 1) {
       return text;
     }
-    return (
-      <>
-        {text.slice(0, index)}
-        <mark
-          style={{
-            background: 'var(--color-accent-muted)',
-            color: 'inherit',
-            borderRadius: 'var(--radius-inner)',
-            padding: '0 0.15em',
-          }}
-        >
-          {text.slice(index, index + trimmed.length)}
-        </mark>
-        {text.slice(index + trimmed.length)}
-      </>
-    );
+
+    let hasHit = false;
+    const nodes = parts.map((part, idx) => {
+      if (idx % 2 === 1 && queryTokens.some((token) => matchesSearchWord(part, token))) {
+        hasHit = true;
+        return (
+          <mark
+            key={idx}
+            style={{
+              background: 'var(--color-accent-muted)',
+              color: 'inherit',
+              borderRadius: 'var(--radius-inner)',
+              padding: '0 0.15em',
+            }}
+          >
+            {part}
+          </mark>
+        );
+      }
+      return <Fragment key={idx}>{part}</Fragment>;
+    });
+
+    return hasHit ? nodes : text;
   };
 }

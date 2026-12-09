@@ -23,6 +23,7 @@ import {Search} from 'lucide-react';
 import {loadInstructionList, resolveAssetUrl} from '../data/api';
 import type {DataSource} from '../data/api';
 import {QUICK_SYMPTOMS, VEHICLE_MODELS} from '../data/catalog';
+import {instructionSearchText, matchesSearchQuery, vehicleSearchText} from '../data/search';
 import type {InstructionSummary} from '../data/types';
 import {stepImageUrl} from '../data/types';
 
@@ -51,15 +52,33 @@ export function HomePage() {
     if (!items) {
       return [];
     }
-    const needle = query.trim().toLowerCase();
-    if (!needle) {
+    if (!query.trim()) {
       return items;
     }
-    return items.filter(
-      (item) =>
-        item.title.toLowerCase().includes(needle) ||
-        item.carModel.toLowerCase().includes(needle),
-    );
+    return items.filter((item) => {
+      const matchedModel = VEHICLE_MODELS.find(
+        (m) =>
+          m.instructionId === item.id ||
+          item.carModel.toLowerCase().includes(m.name.toLowerCase()),
+      );
+      return matchesSearchQuery(instructionSearchText(item, matchedModel), query);
+    });
+  }, [items, query]);
+
+  const filteredVehicles = useMemo(() => {
+    if (!query.trim()) {
+      return VEHICLE_MODELS;
+    }
+    return VEHICLE_MODELS.filter((m) => {
+      const matchesVehicle = matchesSearchQuery(vehicleSearchText(m), query);
+      const matchesLinked = (items ?? []).some(
+        (inst) =>
+          (inst.id === m.instructionId ||
+            inst.carModel.toLowerCase().includes(m.name.toLowerCase())) &&
+          matchesSearchQuery(instructionSearchText(inst, m), query),
+      );
+      return matchesVehicle || matchesLinked;
+    });
   }, [items, query]);
 
   const highlight = useMemo(() => createHighlighter(query), [query]);
@@ -87,21 +106,25 @@ export function HomePage() {
               placeholder="Модель или проблема, например свечи, ВАЗ-2107"
               value={query}
               onChange={setQuery}
+              hasClear
               startIcon={<Icon icon={Search} />}
             />
             <HStack gap={2} wrap="wrap" vAlign="center">
               <Text type="supporting" color="secondary">
                 Частые запросы:
               </Text>
-              {QUICK_SYMPTOMS.map((symptom) => (
-                <Button
-                  key={symptom.id}
-                  label={symptom.label}
-                  size="sm"
-                  variant={query.trim().toLowerCase() === symptom.query.toLowerCase() ? 'primary' : 'secondary'}
-                  onClick={() => setQuery(symptom.query)}
-                />
-              ))}
+              {QUICK_SYMPTOMS.map((symptom) => {
+                const isActive = query.trim().toLowerCase() === symptom.query.toLowerCase();
+                return (
+                  <Button
+                    key={symptom.id}
+                    label={symptom.label}
+                    size="sm"
+                    variant={isActive ? 'primary' : 'secondary'}
+                    onClick={() => setQuery(isActive ? '' : symptom.query)}
+                  />
+                );
+              })}
               {isSearching ? (
                 <Button
                   label="Сбросить"
@@ -117,7 +140,7 @@ export function HomePage() {
         {/* Featured Available Instruction or Search Results */}
         {items === null ? (
           <Spinner label="Загрузка инструкций" />
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && filteredVehicles.length === 0 ? (
           <EmptyState
             title="Ничего не нашлось"
             description="Попробуйте другой запрос или откройте полный каталог моделей."
@@ -129,19 +152,21 @@ export function HomePage() {
             }
           />
         ) : isSearching ? (
-          <VStack gap={3}>
-            <Heading level={2}>Результаты поиска</Heading>
-            <Grid columns={{minWidth: 320}} gap={4}>
-              {filtered.map((item) => (
-                <InstructionCard
-                  key={item.id}
-                  instruction={item}
-                  source={source}
-                  highlight={highlight}
-                />
-              ))}
-            </Grid>
-          </VStack>
+          filtered.length > 0 ? (
+            <VStack gap={3}>
+              <Heading level={2}>Результаты поиска</Heading>
+              <Grid columns={{minWidth: 320}} gap={4}>
+                {filtered.map((item) => (
+                  <InstructionCard
+                    key={item.id}
+                    instruction={item}
+                    source={source}
+                    highlight={highlight}
+                  />
+                ))}
+              </Grid>
+            </VStack>
+          ) : null
         ) : featured ? (
           <VStack gap={3}>
             <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
@@ -220,7 +245,8 @@ export function HomePage() {
         ) : null}
 
         {/* Vehicle models shelf */}
-        <VStack gap={3}>
+        {filteredVehicles.length > 0 ? (
+          <VStack gap={3}>
           <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
             <VStack gap={0.5}>
               <Heading level={2}>Список моделей</Heading>
@@ -237,7 +263,7 @@ export function HomePage() {
           </HStack>
 
           <Grid columns={{minWidth: 240}} gap={4}>
-            {VEHICLE_MODELS.slice(0, 8).map((vehicle) => {
+            {filteredVehicles.slice(0, 8).map((vehicle) => {
               const isReady = vehicle.status === 'ready' && vehicle.instructionId;
               const content = (
                 <Card padding={0} style={{overflow: 'hidden', height: '100%'}}>
@@ -254,7 +280,9 @@ export function HomePage() {
                     <CarSilhouette body={vehicle.body} isActive={Boolean(isReady)} />
                   </div>
                   <VStack gap={1} padding={4}>
-                    <Text weight="semibold">{vehicle.name}</Text>
+                    <Text weight="semibold">
+                      {isSearching ? highlight(vehicle.name) : vehicle.name}
+                    </Text>
                     <HStack hAlign="between" vAlign="center" gap={2}>
                       <Text type="supporting" color="secondary">
                         {vehicle.years}
@@ -288,6 +316,7 @@ export function HomePage() {
             })}
           </Grid>
         </VStack>
+        ) : null}
       </VStack>
     </Section>
   );

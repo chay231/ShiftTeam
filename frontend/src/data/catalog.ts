@@ -13,6 +13,7 @@ export interface VehicleModel {
   instructionId?: number;
   instructionsCount: number;
   status: 'ready' | 'soon';
+  aliases?: string[];
 }
 
 export interface SymptomPreset {
@@ -31,6 +32,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     instructionId: 1,
     instructionsCount: 1,
     status: 'ready',
+    aliases: ['vaz 2107', 'лада 2107', 'lada 2107', 'семерка', 'жигули', 'классика', '1.5'],
   },
   {
     id: 'vaz-2106',
@@ -40,6 +42,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Седан',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['vaz 2106', 'лада 2106', 'шестерка', 'жигули', 'классика'],
   },
   {
     id: 'vaz-2109',
@@ -49,6 +52,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Хэтчбек',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['vaz 2109', 'лада 2109', 'девятка', 'самара', 'samara'],
   },
   {
     id: 'lada-niva',
@@ -58,6 +62,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Внедорожник',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['нива', 'ваз 2121', '2121', '4x4', 'лада нива', 'niva'],
   },
   {
     id: 'lada-priora',
@@ -67,6 +72,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Седан',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['приора', 'лада приора', 'ваз 2170', '2170', 'priora'],
   },
   {
     id: 'lada-granta',
@@ -76,6 +82,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Седан',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['гранта', 'лада гранта', 'ваз 2190', '2190', 'granta'],
   },
   {
     id: 'lada-vesta',
@@ -85,6 +92,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Седан',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['веста', 'лада веста', 'vesta'],
   },
   {
     id: 'gaz-31105',
@@ -94,6 +102,7 @@ export const VEHICLE_MODELS: VehicleModel[] = [
     body: 'Седан',
     instructionsCount: 0,
     status: 'soon',
+    aliases: ['gaz 31105', 'волга', 'volga', '31105', 'газ'],
   },
 ];
 

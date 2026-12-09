@@ -27,6 +27,7 @@ import {loadInstructionList} from '../data/api';
 import type {DataSource} from '../data/api';
 import {QUICK_SYMPTOMS, VEHICLE_MODELS} from '../data/catalog';
 import type {VehicleBodyType} from '../data/catalog';
+import {instructionSearchText, matchesSearchQuery, vehicleSearchText} from '../data/search';
 import type {InstructionSummary} from '../data/types';
 
 import {CarSilhouette} from '../components/catalog/CarSilhouette';
@@ -49,7 +50,7 @@ export function CatalogPage() {
 
   useEffect(() => {
     const qParam = searchParams.get('q') ?? '';
-    setQuery(qParam);
+    setQuery((prev) => (prev.trim() === qParam.trim() ? prev : qParam));
   }, [searchParams]);
 
   useEffect(() => {
@@ -85,21 +86,29 @@ export function CatalogPage() {
     if (!items) {
       return [];
     }
-    if (brand !== 'Все марки' && brand !== 'ВАЗ (Lada)') {
-      return [];
-    }
-    if (body !== 'Все' && body !== 'Седан') {
-      return [];
-    }
-    if (!needle) {
-      return items;
-    }
-    return items.filter(
-      (item) =>
-        item.title.toLowerCase().includes(needle) ||
-        item.carModel.toLowerCase().includes(needle),
-    );
-  }, [items, brand, body, needle]);
+    return items.filter((item) => {
+      const matchedModel = VEHICLE_MODELS.find(
+        (m) =>
+          m.instructionId === item.id ||
+          item.carModel.toLowerCase().includes(m.name.toLowerCase()),
+      );
+      if (brand !== 'Все марки') {
+        const brandMatch = matchedModel
+          ? matchedModel.brand === brand
+          : item.carModel.toLowerCase().includes(brand.split(' ')[0].toLowerCase());
+        if (!brandMatch) {
+          return false;
+        }
+      }
+      if (body !== 'Все' && matchedModel && matchedModel.body !== body) {
+        return false;
+      }
+      if (body !== 'Все' && !matchedModel) {
+        return false;
+      }
+      return matchesSearchQuery(instructionSearchText(item, matchedModel), query);
+    });
+  }, [items, brand, body, query]);
 
   const filteredModels = useMemo(() => {
     return VEHICLE_MODELS.filter((m) => {
@@ -110,16 +119,20 @@ export function CatalogPage() {
         return false;
       }
       if (needle) {
-        const hay = `${m.name} ${m.brand} ${m.years}`.toLowerCase();
-        // If user searched for a repair job like "свечи", keep VAZ-2107 visible
-        const matchesPlug = m.id === 'vaz-2107' && 'свечи зажигания'.includes(needle);
-        if (!hay.includes(needle) && !matchesPlug) {
+        const matchesVehicle = matchesSearchQuery(vehicleSearchText(m), query);
+        const matchesLinkedInstruction = (items ?? []).some(
+          (inst) =>
+            (inst.id === m.instructionId ||
+              inst.carModel.toLowerCase().includes(m.name.toLowerCase())) &&
+            matchesSearchQuery(instructionSearchText(inst, m), query),
+        );
+        if (!matchesVehicle && !matchesLinkedInstruction) {
           return false;
         }
       }
       return true;
     });
-  }, [brand, body, needle]);
+  }, [items, brand, body, needle, query]);
 
   const filterPanelContent = (
     <VStack gap={5} padding={4}>
@@ -207,21 +220,25 @@ export function CatalogPage() {
                   placeholder="Модель, узел или операция, например ВАЗ-2107 или свечи"
                   value={query}
                   onChange={handleQueryChange}
+                  hasClear
                   startIcon={<Icon icon={Search} />}
                 />
                 <HStack gap={1.5} wrap="wrap" vAlign="center">
                   <Text type="supporting" color="secondary">
                     Частые проблемы:
                   </Text>
-                  {QUICK_SYMPTOMS.map((s) => (
-                    <Button
-                      key={s.id}
-                      label={s.label}
-                      size="sm"
-                      variant={needle === s.query.toLowerCase() ? 'primary' : 'secondary'}
-                      onClick={() => handleQueryChange(s.query)}
-                    />
-                  ))}
+                  {QUICK_SYMPTOMS.map((s) => {
+                    const isActive = needle === s.query.toLowerCase();
+                    return (
+                      <Button
+                        key={s.id}
+                        label={s.label}
+                        size="sm"
+                        variant={isActive ? 'primary' : 'secondary'}
+                        onClick={() => handleQueryChange(isActive ? '' : s.query)}
+                      />
+                    );
+                  })}
                 </HStack>
               </VStack>
 
@@ -274,7 +291,9 @@ export function CatalogPage() {
                                 <CarSilhouette body={vehicle.body} isActive={Boolean(isReady)} />
                               </div>
                               <VStack gap={1} padding={4}>
-                                <Text weight="semibold">{vehicle.name}</Text>
+                                <Text weight="semibold">
+                                  {needle ? highlight(vehicle.name) : vehicle.name}
+                                </Text>
                                 <HStack hAlign="between" vAlign="center" gap={2}>
                                   <Text type="supporting" color="secondary">
                                     {vehicle.years}

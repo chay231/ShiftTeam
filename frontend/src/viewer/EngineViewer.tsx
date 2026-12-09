@@ -27,7 +27,15 @@ import {VStack} from '@astryxdesign/core/VStack';
 
 import {Eye, Focus, Pause, Play, RotateCcw, ZoomIn, ZoomOut} from 'lucide-react';
 
-import {disposeEngine, loadEngine, pickPart, stepRange} from './engine';
+import {
+  disposeEngine,
+  extractCylinderSuffix,
+  filterClipByCylinders,
+  loadEngine,
+  narrowStepTimeRange,
+  pickPart,
+  stepRange,
+} from './engine';
 import type {LoadedEngine} from './engine';
 import type {DetailLevel} from '../data/preferences';
 import type {PartEntry, PartsManifest} from '../data/types';
@@ -218,64 +226,152 @@ function EngineScene({
   const selectedMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
   const hoveredMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
   const xrayMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
+  const restTransformsRef = useRef(
+    new Map<
+      string,
+      {position: THREE.Vector3; quaternion: THREE.Quaternion; scale: THREE.Vector3}
+    >(),
+  );
   const actionRef = useRef<THREE.AnimationAction | null>(null);
-  const rangeRef = useRef<{from: number; to: number} | null>(null);
+  const activeClipRef = useRef<THREE.AnimationClip | null>(null);
+  const timeRangeRef = useRef<{from: number; to: number} | null>(null);
   const finishedRef = useRef(false);
   const lastTickMsRef = useRef<number | null>(null);
 
+  const totalCylinders = useMemo(() => {
+    const oldPlugs = engine.parts.filter(
+      (part) => part.group === 'spark-plug' && part.kind === 'old',
+    );
+    return oldPlugs.length || 4;
+  }, [engine]);
+
+  const selectedSuffixKey = useMemo(() => {
+    if (!isUnlocked) {
+      return '';
+    }
+    const suffixes = new Set<string>();
+    for (const name of selectedParts) {
+      const suffix = extractCylinderSuffix(name);
+      if (suffix) {
+        suffixes.add(suffix);
+      }
+    }
+    return [...suffixes].sort().join(',');
+  }, [isUnlocked, selectedParts]);
+
+  const activeClip = useMemo(() => {
+    if (!selectedSuffixKey) {
+      return engine.clip;
+    }
+    const suffixes = new Set(selectedSuffixKey.split(',').filter(Boolean));
+    return filterClipByCylinders(engine.clip, suffixes, totalCylinders);
+  }, [engine.clip, selectedSuffixKey, totalCylinders]);
+
+  // Capture initial frame-0 rest poses once per engine so filtered clips leave other parts seated
   useEffect(() => {
-    const action = engine.mixer.clipAction(engine.clip);
-    action.setLoop(THREE.LoopOnce, 1);
-    action.clampWhenFinished = true;
-    action.play();
-    actionRef.current = action;
+    const restMap = restTransformsRef.current;
+    restMap.clear();
+    const initAction = engine.mixer.clipAction(engine.clip);
+    initAction.reset();
+    initAction.time = 0;
+    initAction.play();
+    engine.mixer.update(0);
+
+    const trackTargets = new Set<string>();
+    for (const track of engine.clip.tracks) {
+      trackTargets.add(track.name.split('.')[0]);
+    }
+    for (const nodeName of trackTargets) {
+      const obj = engine.scene.getObjectByName(nodeName);
+      if (obj) {
+        restMap.set(nodeName, {
+          position: obj.position.clone(),
+          quaternion: obj.quaternion.clone(),
+          scale: obj.scale.clone(),
+        });
+      }
+    }
+    initAction.stop();
+    engine.mixer.stopAllAction();
+    engine.mixer.uncacheClip(engine.clip);
+
     return () => {
-      action.stop();
-      engine.mixer.stopAllAction();
+      restMap.clear();
     };
   }, [engine]);
 
-  // Keep clip synced to active step (or frame 1 when locked) and reset for one-shot playback
+  // Bind filtered clip for selected cylinders, reset unselected parts to rest, and arm one-shot playback
   useEffect(() => {
-    const action = actionRef.current;
-    if (!action) {
-      return;
+    if (actionRef.current) {
+      actionRef.current.stop();
     }
+    engine.mixer.stopAllAction();
+    if (activeClipRef.current && activeClipRef.current !== engine.clip) {
+      engine.mixer.uncacheClip(activeClipRef.current);
+    }
+
+    for (const [nodeName, pose] of restTransformsRef.current) {
+      const obj = engine.scene.getObjectByName(nodeName);
+      if (obj) {
+        obj.position.copy(pose.position);
+        obj.quaternion.copy(pose.quaternion);
+        obj.scale.copy(pose.scale);
+      }
+    }
+
+    const action = engine.mixer.clipAction(activeClip);
+    actionRef.current = action;
+    activeClipRef.current = activeClip;
+
     const effectiveStep = isUnlocked ? activeStep : 1;
-    const range = stepRange(engine.steps, effectiveStep, engine.frameStart, engine.frameEnd);
-    rangeRef.current = range;
+    const rawRange = stepRange(engine.steps, effectiveStep, engine.frameStart, engine.frameEnd);
+    const rawFrom = Math.max(0, (rawRange.from - engine.frameStart) / engine.fps);
+    const rawTo = Math.max(0, (rawRange.to - engine.frameStart) / engine.fps);
+    const range =
+      isUnlocked && activeClip !== engine.clip
+        ? narrowStepTimeRange(activeClip, rawFrom, rawTo, engine.fps)
+        : {from: rawFrom, to: rawTo};
+
+    timeRangeRef.current = range;
     finishedRef.current = false;
-    const from = Math.max(0, (range.from - engine.frameStart) / engine.fps);
     action.reset();
     action.setLoop(THREE.LoopOnce, 1);
     action.clampWhenFinished = true;
     action.paused = false;
-    action.time = from;
+    action.time = range.from;
     action.play();
     engine.mixer.update(0);
+
     if (!isPlaying || !isUnlocked) {
       action.paused = true;
       lastTickMsRef.current = null;
     } else {
       lastTickMsRef.current = performance.now();
     }
-  }, [activeStep, engine, isUnlocked, replayToken]);
+
+    return () => {
+      action.stop();
+      engine.mixer.stopAllAction();
+      if (activeClip !== engine.clip) {
+        engine.mixer.uncacheClip(activeClip);
+      }
+    };
+  }, [activeClip, activeStep, engine, isUnlocked, replayToken]);
 
   // Replay from step start when Play is clicked after completion
   useEffect(() => {
     const action = actionRef.current;
-    const range = rangeRef.current;
+    const range = timeRangeRef.current;
     if (!action || !range) {
       return;
     }
     if (isPlaying && isUnlocked && finishedRef.current) {
       finishedRef.current = false;
-      const from = Math.max(0, (range.from - engine.frameStart) / engine.fps);
       action.reset();
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
       action.paused = false;
-      action.time = from;
+      action.time = range.from;
       action.play();
       engine.mixer.update(0);
       lastTickMsRef.current = performance.now();
@@ -283,7 +379,7 @@ function EngineScene({
       action.paused = !isPlaying || !isUnlocked || finishedRef.current;
       lastTickMsRef.current = action.paused ? null : performance.now();
     }
-  }, [engine, isPlaying, isUnlocked]);
+  }, [activeClip, engine, isPlaying, isUnlocked]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -298,7 +394,7 @@ function EngineScene({
 
   useFrame(() => {
     const action = actionRef.current;
-    const range = rangeRef.current;
+    const range = timeRangeRef.current;
     if (!isPlaying || !isUnlocked || finishedRef.current || document.hidden) {
       lastTickMsRef.current = null;
       return;
@@ -321,9 +417,8 @@ function EngineScene({
       onAnimationComplete?.();
       return;
     }
-    const to = Math.max(0, (range.to - engine.frameStart) / engine.fps);
-    if (action.time >= to) {
-      action.time = to;
+    if (action.time >= range.to) {
+      action.time = range.to;
       action.paused = false;
       engine.mixer.update(0);
       action.paused = true;

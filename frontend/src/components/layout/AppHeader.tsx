@@ -2,7 +2,7 @@
  * Application top navigation header using Astryx TopNav.
  */
 
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 
 import {HStack} from '@astryxdesign/core/HStack';
@@ -29,8 +29,25 @@ export function AppHeader() {
   const navigate = useNavigate();
   const [headerQuery, setHeaderQuery] = useState('');
 
-  const handleSearchSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
+  useEffect(() => {
+    if (location.pathname === '/catalog') {
+      const q = new URLSearchParams(location.search).get('q') ?? '';
+      setHeaderQuery((prev) => (prev.trim() === q.trim() ? prev : q));
+    } else {
+      setHeaderQuery('');
+    }
+  }, [location.pathname, location.search]);
+
+  const handleHeaderChange = (next: string) => {
+    setHeaderQuery(next);
+    if (location.pathname === '/catalog') {
+      const trimmed = next.trim();
+      navigate(trimmed ? `/catalog?q=${encodeURIComponent(next)}` : '/catalog', {replace: true});
+    }
+  };
+
+  const handleSearchSubmit = (event?: React.FormEvent) => {
+    event?.preventDefault();
     const q = headerQuery.trim();
     navigate(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
   };
@@ -64,14 +81,19 @@ export function AppHeader() {
         </HStack>
       }
       centerContent={
-        <form onSubmit={handleSearchSubmit} style={{width: '100%', maxWidth: '320px'}}>
+        <form
+          onSubmit={handleSearchSubmit}
+          style={{width: '100%', minWidth: '220px', maxWidth: '380px'}}
+        >
           <TextInput
             type="search"
             label="Быстрый поиск по каталогу"
             isLabelHidden
-            placeholder="Модель или узел, например свечи"
+            placeholder="Поиск: ВАЗ-2107, свечи..."
             value={headerQuery}
-            onChange={setHeaderQuery}
+            onChange={handleHeaderChange}
+            onEnter={() => handleSearchSubmit()}
+            hasClear
             startIcon={<Icon icon={Search} size="sm" />}
           />
         </form>

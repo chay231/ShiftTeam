@@ -35,6 +35,7 @@ import type {Instruction, InstructionStep, PartEntry, PartsManifest} from '../da
 import {stepImageUrl} from '../data/types';
 
 import {AppLink} from '../components/layout/AppLink';
+import {extractCylinderSuffix} from '../viewer/engine';
 
 const EngineViewer = lazy(() =>
   import('../viewer/EngineViewer').then((module) => ({default: module.EngineViewer})),
@@ -75,6 +76,9 @@ export function InstructionPage() {
   useEffect(() => {
     const controller = new AbortController();
     setLoadState('loading');
+    setActiveStep(1);
+    setSelectedParts([]);
+    setManifest(null);
 
     loadInstruction(instructionId, controller.signal)
       .then((result) => {
@@ -96,11 +100,11 @@ export function InstructionPage() {
   }, [instructionId]);
 
   useEffect(() => {
-    if (loadState !== 'ready') {
+    if (loadState !== 'ready' || !instruction) {
       return;
     }
     const controller = new AbortController();
-    loadPartsManifest(source, controller.signal)
+    loadPartsManifest(source, instruction.model3dUrl, controller.signal)
       .then((result) => {
         setManifest(result.manifest);
         setManifestSource(result.source);
@@ -115,15 +119,7 @@ export function InstructionPage() {
         setLoadState('error');
       });
     return () => controller.abort();
-  }, [loadState, source]);
-
-  const togglePart = useCallback((meshName: string) => {
-    setSelectedParts((previous) =>
-      previous.includes(meshName)
-        ? previous.filter((name) => name !== meshName)
-        : [...previous, meshName],
-    );
-  }, []);
+  }, [instruction, loadState, source]);
 
   const partsByMesh = useMemo(() => {
     const map = new Map<string, PartEntry>();
@@ -139,12 +135,57 @@ export function InstructionPage() {
     [manifest],
   );
 
+  const togglePart = useCallback(
+    (meshName: string) => {
+      const part = partsByMesh.get(meshName);
+      const suffix = extractCylinderSuffix(meshName);
+
+      // Clicking a high-tension wire selects its cylinder, jumps to step 2 (wire removal), and plays once
+      if (part?.group === 'high-tension-wire' && suffix) {
+        const matchingPlug = replaceablePlugs.find(
+          (plug) => extractCylinderSuffix(plug.mesh) === suffix,
+        );
+        if (matchingPlug) {
+          setSelectedParts((previous) =>
+            previous.includes(matchingPlug.mesh) ? previous : [...previous, matchingPlug.mesh],
+          );
+          const reduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          setActiveStep(2);
+          setReplayToken((prev) => prev + 1);
+          setIsPlaying(!reduced);
+          return;
+        }
+      }
+
+      // Clicking a new plug maps to the corresponding cylinder slot
+      let targetMesh = meshName;
+      if (part?.kind === 'new' && suffix) {
+        const matchingPlug = replaceablePlugs.find(
+          (plug) => extractCylinderSuffix(plug.mesh) === suffix,
+        );
+        if (matchingPlug) {
+          targetMesh = matchingPlug.mesh;
+        }
+      }
+
+      setSelectedParts((previous) =>
+        previous.includes(targetMesh)
+          ? previous.filter((name) => name !== targetMesh)
+          : [...previous, targetMesh],
+      );
+    },
+    [partsByMesh, replaceablePlugs],
+  );
+
   const sparkPlugsSelected = useMemo(
     () => selectedParts.filter((name) => partsByMesh.get(name)?.group === SPARK_PLUG_GROUP),
     [partsByMesh, selectedParts],
   );
 
-  const isUnlocked = sparkPlugsSelected.length > 0;
+  const hasPickGate = replaceablePlugs.length > 0;
+  const isUnlocked = !hasPickGate || sparkPlugsSelected.length > 0;
 
   // Trigger single-pass playback when unlocking or switching steps
   useEffect(() => {
@@ -236,41 +277,41 @@ export function InstructionPage() {
         </Text>
       </VStack>
 
-      {/* Part picker card */}
-      <Card variant="muted" padding={4}>
-        <VStack gap={3}>
-          <HStack hAlign="between" vAlign="center" gap={2}>
-            <Heading level={3}>Что меняем</Heading>
-            {replaceablePlugs.length > 0 ? (
+      {/* Part picker card (shown when the model defines replaceable cylinders) */}
+      {hasPickGate ? (
+        <Card variant="muted" padding={4}>
+          <VStack gap={3}>
+            <HStack hAlign="between" vAlign="center" gap={2}>
+              <Heading level={3}>Что меняем</Heading>
               <Button
                 label={isUnlocked ? 'Сбросить' : 'Выбрать все'}
                 size="sm"
                 variant="ghost"
                 onClick={isUnlocked ? clearSelection : selectAllPlugs}
               />
-            ) : null}
-          </HStack>
-          <Text type="supporting" color="secondary">
-            Нажмите на свечу на 3D-модели или выберите цилиндр ниже.
-          </Text>
-          <Grid columns={2} gap={2}>
-            {replaceablePlugs.map((part, idx) => {
-              const isSelected = selectedParts.includes(part.mesh);
-              return (
-                <Button
-                  key={part.mesh}
-                  label={formatPlugButtonLabel(part, idx)}
-                  variant={isSelected ? 'primary' : 'secondary'}
-                  size="sm"
-                  icon={<Icon icon={isSelected ? Check : Plug} size="sm" />}
-                  onClick={() => togglePart(part.mesh)}
-                  width="100%"
-                />
-              );
-            })}
-          </Grid>
-        </VStack>
-      </Card>
+            </HStack>
+            <Text type="supporting" color="secondary">
+              Нажмите на свечу или бронепровод в 3D, либо выберите цилиндр ниже.
+            </Text>
+            <Grid columns={2} gap={2}>
+              {replaceablePlugs.map((part, idx) => {
+                const isSelected = selectedParts.includes(part.mesh);
+                return (
+                  <Button
+                    key={part.mesh}
+                    label={formatPlugButtonLabel(part, idx)}
+                    variant={isSelected ? 'primary' : 'secondary'}
+                    size="sm"
+                    icon={<Icon icon={isSelected ? Check : Plug} size="sm" />}
+                    onClick={() => togglePart(part.mesh)}
+                    width="100%"
+                  />
+                );
+              })}
+            </Grid>
+          </VStack>
+        </Card>
+      ) : null}
 
       {!isUnlocked ? (
         <Banner

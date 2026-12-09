@@ -119,15 +119,29 @@ export interface ManifestResult {
   source: DataSource;
 }
 
-/** Parts & animation frame manifest (`/models/parts.json`). */
+function resolveManifestPath(model3dUrl?: string): string {
+  if (!model3dUrl) {
+    return LOCAL_MANIFEST;
+  }
+  const clean = model3dUrl.split('?')[0].split('#')[0];
+  if (/\/(engine_vaz2107|VAZ_2107_Engine_15L)\.glb$/i.test(clean)) {
+    return LOCAL_MANIFEST;
+  }
+  const normalized = clean.startsWith('/') ? clean : `/${clean}`;
+  return /\.glb$/i.test(normalized) ? normalized.replace(/\.glb$/i, '.parts.json') : LOCAL_MANIFEST;
+}
+
+/** Parts & animation frame manifest bound to the active instruction's 3D model. */
 export async function loadPartsManifest(
   preferredSource: DataSource,
+  model3dUrl?: string,
   signal?: AbortSignal,
 ): Promise<ManifestResult> {
+  const manifestPath = resolveManifestPath(model3dUrl);
   if (preferredSource === 'api' && API_BASE) {
     try {
       const manifest = await fetchJson<PartsManifest>(
-        resolveAssetUrl(LOCAL_MANIFEST, 'api'),
+        resolveAssetUrl(manifestPath, 'api'),
         signal,
       );
       return {manifest, source: 'api'};
@@ -137,6 +151,25 @@ export async function loadPartsManifest(
       }
     }
   }
-  const manifest = await fetchJson<PartsManifest>(LOCAL_MANIFEST, signal);
-  return {manifest, source: preferredSource === 'api' && !API_BASE ? 'api' : 'local'};
+  try {
+    const manifest = await fetchJson<PartsManifest>(manifestPath, signal);
+    return {manifest, source: preferredSource === 'api' && !API_BASE ? 'api' : 'local'};
+  } catch (reason) {
+    if (signal?.aborted || manifestPath === LOCAL_MANIFEST) {
+      throw reason;
+    }
+    const fileName = (model3dUrl || '').split('/').pop() || 'model.glb';
+    return {
+      manifest: {
+        model: fileName,
+        clip: '',
+        fps: 24,
+        frameStart: 1,
+        frameEnd: 1,
+        steps: [],
+        parts: [],
+      },
+      source: 'local',
+    };
+  }
 }

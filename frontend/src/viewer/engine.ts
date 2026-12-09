@@ -134,6 +134,84 @@ export function stepRange(
   };
 }
 
+/** Extract cylinder suffix (`_01`, `_02`, ...) from a mesh/track node name. */
+export function extractCylinderSuffix(name: string): string | null {
+  const match = name.match(/(_\d+)$/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Filter an animation clip to tracks belonging to the selected cylinders.
+ * When all cylinders (or none) are selected, returns the original clip.
+ */
+export function filterClipByCylinders(
+  clip: THREE.AnimationClip,
+  selectedSuffixes: Set<string>,
+  totalCylinders: number,
+): THREE.AnimationClip {
+  if (selectedSuffixes.size === 0 || selectedSuffixes.size >= totalCylinders) {
+    return clip;
+  }
+  const tracks = clip.tracks.filter((track) => {
+    const nodeName = track.name.split('.')[0];
+    const suffix = extractCylinderSuffix(nodeName);
+    return !suffix || selectedSuffixes.has(suffix);
+  });
+  return new THREE.AnimationClip(`${clip.name}_filtered`, clip.duration, tracks);
+}
+
+/**
+ * Narrow a step's `[fromSec, toSec]` window down to the sub-interval where the
+ * filtered clip actually moves, so selecting cylinder 3 skips waiting on 1 and 2.
+ */
+export function narrowStepTimeRange(
+  clip: THREE.AnimationClip,
+  fromSec: number,
+  toSec: number,
+  fps: number,
+): {from: number; to: number} {
+  let minMotion = Infinity;
+  let maxMotion = -Infinity;
+  const pad = fps > 0 ? 1 / fps : 0.04;
+
+  for (const track of clip.tracks) {
+    const {times, values} = track;
+    const stride = track.getValueSize();
+    if (times.length < 2 || stride < 1) {
+      continue;
+    }
+    for (let i = 1; i < times.length; i++) {
+      const tPrev = times[i - 1];
+      const tCurr = times[i];
+      if (tCurr < fromSec - 1e-4 || tPrev > toSec + 1e-4) {
+        continue;
+      }
+      let moved = false;
+      const baseA = (i - 1) * stride;
+      const baseB = i * stride;
+      for (let k = 0; k < stride; k++) {
+        if (Math.abs(values[baseB + k] - values[baseA + k]) > 1e-4) {
+          moved = true;
+          break;
+        }
+      }
+      if (moved) {
+        if (tPrev < minMotion) minMotion = tPrev;
+        if (tCurr > maxMotion) maxMotion = tCurr;
+      }
+    }
+  }
+
+  if (!Number.isFinite(minMotion) || !Number.isFinite(maxMotion) || maxMotion <= minMotion) {
+    return {from: fromSec, to: toSec};
+  }
+  const narrowedFrom = Math.max(fromSec, minMotion - pad);
+  const narrowedTo = Math.min(toSec, maxMotion + pad);
+  return narrowedTo > narrowedFrom
+    ? {from: narrowedFrom, to: narrowedTo}
+    : {from: fromSec, to: toSec};
+}
+
 /**
  * Raycast against the pickable meshes and return the name of the part under
  * the pointer. Names come straight from the manifest, so the caller never has
