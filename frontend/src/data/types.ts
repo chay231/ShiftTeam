@@ -1,8 +1,8 @@
 /**
  * Domain types for ShiftTeam instructions, steps, and 3D parts manifest.
  *
- * Asset URLs resolve primarily through the backend static root (`/backend/...`
- * or `VITE_API_BASE_URL`), with local `public/` files as an offline fallback.
+ * Asset URLs use relative `/models/...` and `/images/...` paths (or
+ * `VITE_API_BASE_URL` when configured).
  */
 
 export interface InstructionSummary {

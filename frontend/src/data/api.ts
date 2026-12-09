@@ -20,7 +20,7 @@ interface CatalogFile {
 /** Where an answer came from. `local` means the API did not answer. */
 export type DataSource = 'api' | 'local';
 
-/** Resolves a model or 2D scheme path to backend (`/backend/...` or `VITE_API_BASE_URL`) or `public/`. */
+/** Resolves a model or 2D scheme path to a relative `/models/...` or `/images/...` path (or `VITE_API_BASE_URL` if configured). */
 export function resolveAssetUrl(path: string, source: DataSource): string {
   if (!path) {
     return '';
@@ -29,8 +29,8 @@ export function resolveAssetUrl(path: string, source: DataSource): string {
     return path;
   }
   const normalized = path.startsWith('/') ? path : `/${path}`;
-  if (source === 'api') {
-    return API_BASE ? `${API_BASE}${normalized}` : `/backend${normalized}`;
+  if (source === 'api' && API_BASE) {
+    return `${API_BASE}${normalized}`;
   }
   return normalized;
 }
@@ -119,12 +119,12 @@ export interface ManifestResult {
   source: DataSource;
 }
 
-/** Parts & animation frame manifest, preferring backend `wwwroot/models/parts.json`. */
+/** Parts & animation frame manifest (`/models/parts.json`). */
 export async function loadPartsManifest(
   preferredSource: DataSource,
   signal?: AbortSignal,
 ): Promise<ManifestResult> {
-  if (preferredSource === 'api') {
+  if (preferredSource === 'api' && API_BASE) {
     try {
       const manifest = await fetchJson<PartsManifest>(
         resolveAssetUrl(LOCAL_MANIFEST, 'api'),
@@ -138,5 +138,5 @@ export async function loadPartsManifest(
     }
   }
   const manifest = await fetchJson<PartsManifest>(LOCAL_MANIFEST, signal);
-  return {manifest, source: 'local'};
+  return {manifest, source: preferredSource === 'api' && !API_BASE ? 'api' : 'local'};
 }
