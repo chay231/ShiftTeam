@@ -1,0 +1,67 @@
+/*
+ * Global styles for ShiftTeam.
+ * Uses only theme custom properties (--color-*, --font-*, --spacing-*).
+ */
+
+:root {
+  color-scheme: light dark;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family-body);
+  background-color: var(--color-background-body);
+  color: var(--color-text-primary);
+  overflow-x: hidden;
+}
+
+:root[data-color-mode='light'] body {
+  color-scheme: light;
+}
+
+:root[data-color-mode='dark'] body {
+  color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent-muted);
+}
+
+/* Subtle technical dot-grid backdrop for 3D viewer & vehicle blueprints */
+.blueprint-grid {
+  background-color: var(--color-background-body);
+  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* The 3D canvas owns its own gestures; the page must not steal them. */
+.viewer-canvas canvas {
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+.viewer-canvas canvas:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
