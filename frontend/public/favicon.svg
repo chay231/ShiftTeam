@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ShiftTeam">
+  <rect width="64" height="64" rx="14" fill="#0B0D12"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#2A3242" stroke-width="2.5"/>
+  <path d="M16 35 L21 24 C22 22 24 21 26.5 21 H37.5 C40 21 42 22 43 24 L48 35 V42 H43.5 V39 H20.5 V42 H16 Z" fill="none" stroke="#9CC3FF" stroke-width="2.6" stroke-linejoin="round"/>
+  <circle cx="22.5" cy="33" r="2.2" fill="#9CC3FF"/>
+  <circle cx="41.5" cy="33" r="2.2" fill="#9CC3FF"/>
+</svg>
