@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using ShiftTeam.Api.Data;
 using ShiftTeam.API.Models;
 
@@ -9,6 +10,32 @@ public static class DbInitializer
     {
         if (context.Instructions.Any())
         {
+            var existing = context.Instructions
+                .Include(i => i.Steps)
+                .FirstOrDefault(i => i.Id == 1);
+            var changed = false;
+
+            if (existing != null)
+            {
+                if (existing.Model3dUrl == "/models/VAZ_2107_Engine_15L.glb")
+                {
+                    existing.Model3dUrl = "/models/engine_vaz2107.glb";
+                    changed = true;
+                }
+
+                var step4 = existing.Steps.FirstOrDefault(s => s.StepNumber == 4);
+                if (step4 != null && step4.Description.Contains("строго соосно со свечой"))
+                {
+                    step4.Description = step4.Description.Replace("строго соосно со свечой", "ровно по оси свечи");
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    context.SaveChanges();
+                }
+            }
+
             return;
         }
 
@@ -16,7 +43,7 @@ public static class DbInitializer
         {
             Title = "Замена свечей зажигания",
             CarModel = "ВАЗ-2107 1.5L (1982-2012)",
-            Model3dUrl = "/models/VAZ_2107_Engine_15L.glb",
+            Model3dUrl = "/models/engine_vaz2107.glb",
             Steps = new List<InstructionStep>
             {
                 new()
@@ -44,7 +71,7 @@ public static class DbInitializer
                 {
                     StepNumber = 4,
                     Title = "Выкручивание старой свечи",
-                    Description = "Наденьте свечной ключ на 21 строго соосно со свечой без перекосов, чтобы не расколоть керамический изолятор. Сорвите свечу против часовой стрелки, полностью выкрутите и извлеките её.",
+                    Description = "Наденьте свечной ключ на 21 ровно по оси свечи без перекосов, чтобы не расколоть керамический изолятор. Сорвите свечу против часовой стрелки, полностью выкрутите и извлеките её.",
                     Image2dUrl = "/images/step4.jpg"
                 },
                 new()
