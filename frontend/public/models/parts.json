@@ -1,0 +1,155 @@
+{
+  "model": "engine_vaz2107.glb",
+  "clip": "spark_plug_replacement",
+  "fps": 24,
+  "frameStart": 1,
+  "frameEnd": 440,
+  "steps": [
+    {
+      "stepNumber": 1,
+      "from": 1,
+      "to": 36,
+      "title": "Подготовка"
+    },
+    {
+      "stepNumber": 2,
+      "from": 37,
+      "to": 108,
+      "title": "Снятие высоковольтного провода"
+    },
+    {
+      "stepNumber": 3,
+      "from": 109,
+      "to": 132,
+      "title": "Очистка свечного колодца"
+    },
+    {
+      "stepNumber": 4,
+      "from": 133,
+      "to": 264,
+      "title": "Выкручивание старой свечи"
+    },
+    {
+      "stepNumber": 5,
+      "from": 265,
+      "to": 360,
+      "title": "Установка новой свечи"
+    },
+    {
+      "stepNumber": 6,
+      "from": 361,
+      "to": 440,
+      "title": "Затяжка и подключение провода"
+    }
+  ],
+  "parts": [
+    {
+      "mesh": "ATTACH_21110-3707010_SparkPlug_01",
+      "label": "Свеча зажигания, цилиндр 1",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 4,
+      "kind": "old",
+      "pickable": true
+    },
+    {
+      "mesh": "ATTACH_21110-3707010_SparkPlug_02",
+      "label": "Свеча зажигания, цилиндр 2",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 4,
+      "kind": "old",
+      "pickable": true
+    },
+    {
+      "mesh": "ATTACH_21110-3707010_SparkPlug_03",
+      "label": "Свеча зажигания, цилиндр 3",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 4,
+      "kind": "old",
+      "pickable": true
+    },
+    {
+      "mesh": "ATTACH_21110-3707010_SparkPlug_04",
+      "label": "Свеча зажигания, цилиндр 4",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 4,
+      "kind": "old",
+      "pickable": true
+    },
+    {
+      "mesh": "SPARKPLUG_NEW_21110-3707010_01",
+      "label": "Новая свеча зажигания, цилиндр 1",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 5,
+      "kind": "new",
+      "pickable": true
+    },
+    {
+      "mesh": "SPARKPLUG_NEW_21110-3707010_02",
+      "label": "Новая свеча зажигания, цилиндр 2",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 5,
+      "kind": "new",
+      "pickable": true
+    },
+    {
+      "mesh": "SPARKPLUG_NEW_21110-3707010_03",
+      "label": "Новая свеча зажигания, цилиндр 3",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 5,
+      "kind": "new",
+      "pickable": true
+    },
+    {
+      "mesh": "SPARKPLUG_NEW_21110-3707010_04",
+      "label": "Новая свеча зажигания, цилиндр 4",
+      "pn": "21110-3707010",
+      "group": "spark-plug",
+      "stepIndex": 5,
+      "kind": "new",
+      "pickable": true
+    },
+    {
+      "mesh": "WIRE_21074-3724026_01",
+      "label": "Бронепровод, цилиндр 1",
+      "pn": "21074-3724026",
+      "group": "high-tension-wire",
+      "stepIndex": 2,
+      "kind": "wire",
+      "pickable": true
+    },
+    {
+      "mesh": "WIRE_21074-3724026_02",
+      "label": "Бронепровод, цилиндр 2",
+      "pn": "21074-3724026",
+      "group": "high-tension-wire",
+      "stepIndex": 2,
+      "kind": "wire",
+      "pickable": true
+    },
+    {
+      "mesh": "WIRE_21074-3724026_03",
+      "label": "Бронепровод, цилиндр 3",
+      "pn": "21074-3724026",
+      "group": "high-tension-wire",
+      "stepIndex": 2,
+      "kind": "wire",
+      "pickable": true
+    },
+    {
+      "mesh": "WIRE_21074-3724026_04",
+      "label": "Бронепровод, цилиндр 4",
+      "pn": "21074-3724026",
+      "group": "high-tension-wire",
+      "stepIndex": 2,
+      "kind": "wire",
+      "pickable": true
+    }
+  ]
+}
