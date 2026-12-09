@@ -32,10 +32,9 @@ import {loadInstruction, loadPartsManifest, resolveAssetUrl} from '../data/api';
 import type {DataSource} from '../data/api';
 import {usePreferences} from '../data/preferences';
 import type {Instruction, InstructionStep, PartEntry, PartsManifest} from '../data/types';
-import {stepImageUrl} from '../data/types';
+import {extractCylinderSuffix, stepImageUrl} from '../data/types';
 
 import {AppLink} from '../components/layout/AppLink';
-import {extractCylinderSuffix} from '../viewer/engine';
 
 const EngineViewer = lazy(() =>
   import('../viewer/EngineViewer').then((module) => ({default: module.EngineViewer})),
@@ -502,6 +501,7 @@ export function InstructionPage() {
                             isUnlocked={isUnlocked}
                             selectedParts={selectedParts}
                             onSelectPart={togglePart}
+                            onClearSelection={clearSelection}
                             isPlaying={isPlaying}
                             replayToken={replayToken}
                             onTogglePlay={() => setIsPlaying((p) => !p)}
@@ -593,7 +593,7 @@ export function InstructionPage() {
           </LayoutContent>
         }
         end={
-          <LayoutPanel width={400} hasDivider isScrollable label="Шаги инструкции">
+          <LayoutPanel width="clamp(300px, 28vw, 400px)" hasDivider isScrollable label="Шаги инструкции">
             {inspectorBody}
           </LayoutPanel>
         }

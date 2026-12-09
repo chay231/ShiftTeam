@@ -78,6 +78,7 @@ interface EngineViewerProps {
   isUnlocked: boolean;
   selectedParts: string[];
   onSelectPart: (meshName: string) => void;
+  onClearSelection?: () => void;
   isPlaying: boolean;
   replayToken?: number;
   onTogglePlay: () => void;
@@ -198,6 +199,7 @@ function EngineScene({
   isUnlocked,
   selectedParts,
   onSelectPart,
+  onClearSelection,
   onHoverPart,
   isPlaying,
   replayToken,
@@ -212,6 +214,7 @@ function EngineScene({
   isUnlocked: boolean;
   selectedParts: string[];
   onSelectPart: (meshName: string) => void;
+  onClearSelection?: () => void;
   onHoverPart: (meshName: string | null) => void;
   isPlaying: boolean;
   replayToken: number;
@@ -573,9 +576,11 @@ function EngineScene({
       const name = pickPart(engine.pickables, event.ray);
       if (name) {
         onSelectPart(name);
+      } else if (selectedParts.length > 0) {
+        onClearSelection?.();
       }
     },
-    [engine, onSelectPart],
+    [engine, onClearSelection, onSelectPart, selectedParts.length],
   );
 
   useEffect(() => {
@@ -607,6 +612,7 @@ export function EngineViewer({
   isUnlocked,
   selectedParts,
   onSelectPart,
+  onClearSelection,
   isPlaying,
   replayToken = 0,
   onTogglePlay,
@@ -625,6 +631,7 @@ export function EngineViewer({
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const homeRef = useRef<CameraPreset | null>(null);
   const workRef = useRef<CameraPreset | null>(null);
+  const canvasDownRef = useRef<{x: number; y: number} | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -828,7 +835,7 @@ export function EngineViewer({
         ) : null}
       </VStack>
 
-      {/* Hover hint chip */}
+      {/* Hover hint chip or subtle camera control hint */}
       {showHints && hoveredInfo ? (
         <div
           style={{
@@ -848,6 +855,22 @@ export function EngineViewer({
             </VStack>
           </Card>
         </div>
+      ) : showHints ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: '0.75rem',
+            bottom: '5.5rem',
+            zIndex: 6,
+            pointerEvents: 'none',
+          }}
+        >
+          <Card padding={1.5}>
+            <Text type="supporting" color="secondary">
+              ЛКМ — вращение · Колёсико — зум · ПКМ — сдвиг
+            </Text>
+          </Card>
+        </div>
       ) : null}
 
       <Canvas
@@ -855,6 +878,19 @@ export function EngineViewer({
         camera={{position: [-0.8, 0.45, 0.45], fov: 38, near: 0.01, far: 60}}
         dpr={dpr}
         gl={{antialias: true}}
+        onPointerDown={(event) => {
+          canvasDownRef.current = {x: event.clientX, y: event.clientY};
+        }}
+        onPointerMissed={(event) => {
+          const origin = canvasDownRef.current;
+          canvasDownRef.current = null;
+          if (!origin || selectedParts.length === 0) {
+            return;
+          }
+          if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) <= 5) {
+            onClearSelection?.();
+          }
+        }}
         onCreated={({gl}) => {
           gl.setClearColor(0x000000, 0);
         }}
@@ -895,6 +931,7 @@ export function EngineViewer({
           isUnlocked={isUnlocked}
           selectedParts={selectedParts}
           onSelectPart={onSelectPart}
+          onClearSelection={onClearSelection}
           onHoverPart={setHoveredName}
           isPlaying={isPlaying}
           replayToken={replayToken}

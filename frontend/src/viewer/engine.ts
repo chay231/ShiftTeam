@@ -12,7 +12,10 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {MeshBVH, acceleratedRaycast} from 'three-mesh-bvh';
 
+import {extractCylinderSuffix} from '../data/types';
 import type {PartEntry, PartsManifest, StepRange} from '../data/types';
+
+export {extractCylinderSuffix};
 
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
@@ -132,12 +135,6 @@ export function stepRange(
     from: Math.max(found.from, frameStart),
     to: Math.min(found.to, frameEnd),
   };
-}
-
-/** Extract cylinder suffix (`_01`, `_02`, ...) from a mesh/track node name. */
-export function extractCylinderSuffix(name: string): string | null {
-  const match = name.match(/(_\d+)$/);
-  return match ? match[1] : null;
 }
 
 /**

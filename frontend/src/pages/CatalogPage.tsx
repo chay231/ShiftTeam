@@ -194,7 +194,7 @@ export function CatalogPage() {
       height="auto"
       padding={0}
       start={
-        <LayoutPanel width={260} hasDivider isScrollable={false} label="Фильтры каталога">
+        <LayoutPanel width="clamp(210px, 20vw, 260px)" hasDivider isScrollable={false} label="Фильтры каталога">
           {filterPanelContent}
         </LayoutPanel>
       }

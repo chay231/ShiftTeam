@@ -48,7 +48,7 @@ export function ProfilePage() {
       height="auto"
       padding={0}
       start={
-        <LayoutPanel width={240} hasDivider isScrollable={false} label="Разделы настроек">
+        <LayoutPanel width="clamp(200px, 18vw, 240px)" hasDivider isScrollable={false} label="Разделы настроек">
           <VStack gap={3} padding={4}>
             <Heading level={2}>
               Настройки

@@ -78,3 +78,9 @@ export function stepImageUrl(stepNumber: number): string {
 export function modelUrl(): string {
   return `/models/${MODEL_FILE}`;
 }
+
+/** Extract cylinder suffix (`_01`, `_02`, ...) from a mesh/track node name. */
+export function extractCylinderSuffix(name: string): string | null {
+  const match = name.match(/(_\d+)$/);
+  return match ? match[1] : null;
+}
