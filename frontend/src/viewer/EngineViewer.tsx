@@ -1,0 +1,707 @@
+/**
+ * Interactive 3D EngineViewer for ShiftTeam.
+ *
+ * Uses Three.js Y-up coordinates (glTF export from Blender Z-up):
+ *   +Y = up (valve cover), -X = spark-plug side, -Z = front (radiator).
+ * Supports orbit/zoom/pan, BVH-accelerated part picking, X-ray transparency on
+ * non-target meshes, step-range animation playback, and camera focus presets.
+ */
+
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+
+import {Canvas, useFrame, useThree} from '@react-three/fiber';
+import {Environment, Lightformer, OrbitControls} from '@react-three/drei';
+import type {ThreeEvent} from '@react-three/fiber';
+import type {OrbitControls as OrbitControlsImpl} from 'three-stdlib';
+
+import * as THREE from 'three';
+
+import {Button} from '@astryxdesign/core/Button';
+import {Card} from '@astryxdesign/core/Card';
+import {Icon} from '@astryxdesign/core/Icon';
+import {IconButton} from '@astryxdesign/core/IconButton';
+import {ProgressBar} from '@astryxdesign/core/ProgressBar';
+import {Spinner} from '@astryxdesign/core/Spinner';
+import {Text} from '@astryxdesign/core/Text';
+import {VStack} from '@astryxdesign/core/VStack';
+
+import {Eye, Focus, Pause, Play, RotateCcw, ZoomIn, ZoomOut} from 'lucide-react';
+
+import {loadEngine, pickPart, stepRange} from './engine';
+import type {LoadedEngine} from './engine';
+import type {DetailLevel} from '../data/preferences';
+import type {PartEntry, PartsManifest} from '../data/types';
+
+const HIGHLIGHT_COLOR = new THREE.Color('#9CC3FF');
+
+type OrbitControlsRef = React.RefObject<OrbitControlsImpl | null>;
+
+interface CameraPreset {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+}
+
+interface EngineViewerProps {
+  manifest: PartsManifest;
+  modelUrl?: string;
+  activeStep: number;
+  isUnlocked: boolean;
+  selectedParts: string[];
+  onSelectPart: (meshName: string) => void;
+  isPlaying: boolean;
+  replayToken?: number;
+  onTogglePlay: () => void;
+  onAnimationComplete?: () => void;
+  isXray: boolean;
+  onToggleXray: () => void;
+  detailLevel?: DetailLevel;
+  showHints?: boolean;
+  autoFocusCamera?: boolean;
+  onError?: (message: string) => void;
+}
+
+function CameraRig({controlsRef}: {controlsRef: OrbitControlsRef}) {
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      enablePan
+      minDistance={0.1}
+      maxDistance={3.2}
+    />
+  );
+}
+
+function meshBox(mesh: THREE.Mesh, out: THREE.Box3): THREE.Box3 {
+  const geometry = mesh.geometry;
+  geometry.computeBoundingBox();
+  const local = geometry.boundingBox;
+  if (!local) {
+    return out;
+  }
+  const rotation = new THREE.Matrix4().extractRotation(mesh.matrixWorld);
+  const center = local.getCenter(new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+  const extent = local.getSize(new THREE.Vector3()).applyMatrix4(rotation);
+  out.expandByPoint(center.clone().add(extent.clone().multiplyScalar(0.5)));
+  out.expandByPoint(center.clone().sub(extent.clone().multiplyScalar(0.5)));
+  return out;
+}
+
+/**
+ * Frames the loaded glTF model in Three.js Y-up space:
+ * positive Y is above the valve cover, negative X faces the spark plugs.
+ */
+function FrameCamera({
+  engine,
+  controlsRef,
+  homeRef,
+  workRef,
+}: {
+  engine: LoadedEngine;
+  controlsRef: OrbitControlsRef;
+  homeRef: React.MutableRefObject<CameraPreset | null>;
+  workRef: React.MutableRefObject<CameraPreset | null>;
+}) {
+  const {camera} = useThree();
+  const framedRef = useRef(false);
+
+  useEffect(() => {
+    if (framedRef.current) {
+      return;
+    }
+    framedRef.current = true;
+
+    const full = new THREE.Box3();
+    const working = new THREE.Box3();
+    engine.scene.updateWorldMatrix(true, true);
+    engine.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) {
+        return;
+      }
+      meshBox(mesh, full);
+      if (engine.pickables.has(mesh.name)) {
+        meshBox(mesh, working);
+      }
+    });
+
+    if (full.isEmpty()) {
+      return;
+    }
+
+    const fov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
+    // Y-up: look from -X (plug side), +Y (above), +Z (slight rear 3/4)
+    const direction = new THREE.Vector3(-0.82, 0.30, 0.48).normalize();
+
+    const place = (box: THREE.Box3, margin: number): CameraPreset => {
+      const target = box.getCenter(new THREE.Vector3());
+      const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.05);
+      const distance = (radius / Math.sin(fov / 2)) * margin;
+      return {target, position: target.clone().add(direction.clone().multiplyScalar(distance))};
+    };
+
+    const engineView = place(full, 1.15);
+    const workingView = working.isEmpty() ? engineView : place(working, 1.85);
+
+    camera.position.copy(workingView.position);
+    camera.lookAt(workingView.target);
+    camera.updateProjectionMatrix();
+
+    homeRef.current = engineView;
+    workRef.current = workingView;
+
+    const controls = controlsRef.current;
+    if (controls) {
+      controls.target.copy(workingView.target);
+      controls.update();
+    }
+  }, [camera, controlsRef, engine, homeRef, workRef]);
+
+  return null;
+}
+
+function EngineScene({
+  engine,
+  activeStep,
+  isUnlocked,
+  selectedParts,
+  onSelectPart,
+  onHoverPart,
+  isPlaying,
+  replayToken,
+  onAnimationComplete,
+  isXray,
+  controlsRef,
+  homeRef,
+  workRef,
+}: {
+  engine: LoadedEngine;
+  activeStep: number;
+  isUnlocked: boolean;
+  selectedParts: string[];
+  onSelectPart: (meshName: string) => void;
+  onHoverPart: (meshName: string | null) => void;
+  isPlaying: boolean;
+  replayToken: number;
+  onAnimationComplete?: () => void;
+  isXray: boolean;
+  controlsRef: OrbitControlsRef;
+  homeRef: React.MutableRefObject<CameraPreset | null>;
+  workRef: React.MutableRefObject<CameraPreset | null>;
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const originalMaterials = useRef(new Map<string, THREE.Material | THREE.Material[]>());
+  const actionRef = useRef<THREE.AnimationAction | null>(null);
+  const rangeRef = useRef<{from: number; to: number} | null>(null);
+  const finishedRef = useRef(false);
+
+  useEffect(() => {
+    const action = engine.mixer.clipAction(engine.clip);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.play();
+    actionRef.current = action;
+    return () => {
+      action.stop();
+      engine.mixer.stopAllAction();
+    };
+  }, [engine]);
+
+  // Keep clip synced to active step (or frame 1 when locked) and reset for one-shot playback
+  useEffect(() => {
+    const action = actionRef.current;
+    if (!action) {
+      return;
+    }
+    const effectiveStep = isUnlocked ? activeStep : 1;
+    const range = stepRange(engine.steps, effectiveStep, engine.frameStart, engine.frameEnd);
+    rangeRef.current = range;
+    finishedRef.current = false;
+    const from = Math.max(0, (range.from - engine.frameStart) / engine.fps);
+    action.reset();
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.paused = false;
+    action.time = from;
+    action.play();
+    engine.mixer.update(0);
+    if (!isPlaying || !isUnlocked) {
+      action.paused = true;
+    }
+  }, [activeStep, engine, isUnlocked, replayToken]);
+
+  // Replay from step start when Play is clicked after completion
+  useEffect(() => {
+    const action = actionRef.current;
+    const range = rangeRef.current;
+    if (!action || !range) {
+      return;
+    }
+    if (isPlaying && isUnlocked && finishedRef.current) {
+      finishedRef.current = false;
+      const from = Math.max(0, (range.from - engine.frameStart) / engine.fps);
+      action.reset();
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.paused = false;
+      action.time = from;
+      action.play();
+      engine.mixer.update(0);
+    } else if (action) {
+      action.paused = !isPlaying || !isUnlocked || finishedRef.current;
+    }
+  }, [engine, isPlaying, isUnlocked]);
+
+  useFrame((_, delta) => {
+    const action = actionRef.current;
+    const range = rangeRef.current;
+    if (!isPlaying || !isUnlocked || finishedRef.current) {
+      return;
+    }
+    if (!action || !range) {
+      return;
+    }
+    action.paused = false;
+    engine.mixer.update(Math.min(delta, 0.25));
+
+    if (range.to <= range.from) {
+      finishedRef.current = true;
+      action.paused = true;
+      onAnimationComplete?.();
+      return;
+    }
+    const to = Math.max(0, (range.to - engine.frameStart) / engine.fps);
+    if (action.time >= to) {
+      action.time = to;
+      action.paused = false;
+      engine.mixer.update(0);
+      action.paused = true;
+      finishedRef.current = true;
+      onAnimationComplete?.();
+    }
+  });
+
+  // Store original materials once per mesh
+  useEffect(() => {
+    engine.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh && !originalMaterials.current.has(mesh.uuid)) {
+        originalMaterials.current.set(mesh.uuid, mesh.material);
+      }
+    });
+  }, [engine]);
+
+  // Apply X-ray transparency on non-pickable meshes & highlight on pickable meshes
+  useEffect(() => {
+    const highlighted = new Set<string>(selectedParts);
+    if (hovered) {
+      highlighted.add(hovered);
+    }
+
+    engine.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) {
+        return;
+      }
+      const original = originalMaterials.current.get(mesh.uuid);
+      if (!original) {
+        return;
+      }
+
+      if (engine.pickables.has(mesh.name)) {
+        if (highlighted.has(mesh.name)) {
+          const isHov = hovered === mesh.name;
+          const cloneMaterial = (mat: THREE.Material) => {
+            const m = (mat as THREE.MeshStandardMaterial).clone();
+            m.emissive = HIGHLIGHT_COLOR;
+            m.emissiveIntensity = selectedParts.includes(mesh.name) ? 0.65 : isHov ? 0.45 : 0.0;
+            return m;
+          };
+          mesh.material = Array.isArray(original)
+            ? original.map(cloneMaterial)
+            : cloneMaterial(original);
+        } else {
+          mesh.material = original;
+        }
+        return;
+      }
+
+      if (isXray) {
+        const ghost = (mat: THREE.Material) => {
+          const m = (mat as THREE.MeshStandardMaterial).clone();
+          m.transparent = true;
+          m.opacity = 0.16;
+          m.depthWrite = false;
+          return m;
+        };
+        mesh.material = Array.isArray(original) ? original.map(ghost) : ghost(original);
+      } else {
+        mesh.material = original;
+      }
+    });
+  }, [engine, hovered, isXray, selectedParts]);
+
+  const handleMove = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation();
+      const hit = pickPart(engine.pickables, event.ray);
+      setHovered(hit);
+      onHoverPart(hit);
+    },
+    [engine, onHoverPart],
+  );
+
+  const handleOut = useCallback(() => {
+    setHovered(null);
+    onHoverPart(null);
+  }, [onHoverPart]);
+
+  const pressOrigin = useRef<{x: number; y: number} | null>(null);
+
+  const handleDown = useCallback((event: ThreeEvent<PointerEvent>) => {
+    pressOrigin.current = {x: event.clientX, y: event.clientY};
+  }, []);
+
+  const handleUp = useCallback(
+    (event: ThreeEvent<PointerEvent>) => {
+      const origin = pressOrigin.current;
+      pressOrigin.current = null;
+      if (!origin) {
+        return;
+      }
+      const travel = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
+      if (travel > 5) {
+        return;
+      }
+      const name = pickPart(engine.pickables, event.ray);
+      if (name) {
+        onSelectPart(name);
+      }
+    },
+    [engine, onSelectPart],
+  );
+
+  useEffect(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.viewer-canvas canvas');
+    if (canvas) {
+      canvas.style.cursor = hovered ? 'pointer' : 'grab';
+    }
+  }, [hovered]);
+
+  return (
+    <>
+      <primitive
+        object={engine.scene}
+        onPointerMove={handleMove}
+        onPointerOut={handleOut}
+        onPointerDown={handleDown}
+        onPointerUp={handleUp}
+      />
+      <CameraRig controlsRef={controlsRef} />
+      <FrameCamera engine={engine} controlsRef={controlsRef} homeRef={homeRef} workRef={workRef} />
+    </>
+  );
+}
+
+export function EngineViewer({
+  manifest,
+  modelUrl,
+  activeStep,
+  isUnlocked,
+  selectedParts,
+  onSelectPart,
+  isPlaying,
+  replayToken = 0,
+  onTogglePlay,
+  onAnimationComplete,
+  isXray,
+  onToggleXray,
+  detailLevel = 'medium',
+  showHints = true,
+  autoFocusCamera = true,
+  onError,
+}: EngineViewerProps) {
+  const [engine, setEngine] = useState<LoadedEngine | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [hoveredName, setHoveredName] = useState<string | null>(null);
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const homeRef = useRef<CameraPreset | null>(null);
+  const workRef = useRef<CameraPreset | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProgress(0);
+    setError(null);
+
+    loadEngine(
+      modelUrl ?? `/models/${manifest.model}`,
+      manifest,
+      (event) => {
+        if (!cancelled) {
+          setProgress(event.total > 0 ? Math.round((event.loaded / event.total) * 100) : null);
+        }
+      },
+    )
+      .then((loaded) => {
+        if (cancelled) {
+          return;
+        }
+        setEngine(loaded);
+        setProgress(null);
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        const message =
+          reason instanceof Error ? reason.message : 'Не удалось загрузить 3D-модель двигателя';
+        setError(message);
+        onError?.(message);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [manifest, modelUrl, onError]);
+
+  const partsByMesh = useMemo(() => {
+    const map = new Map<string, PartEntry>();
+    manifest.parts.forEach((p) => map.set(p.mesh, p));
+    return map;
+  }, [manifest]);
+
+  const handleReset = useCallback(() => {
+    const home = homeRef.current;
+    const controls = controlsRef.current;
+    if (!home || !controls) {
+      controlsRef.current?.reset();
+      return;
+    }
+    controls.object.position.copy(home.position);
+    controls.target.copy(home.target);
+    controls.update();
+  }, []);
+
+  const handleZoom = useCallback((factor: number) => {
+    const controls = controlsRef.current;
+    if (!controls) {
+      return;
+    }
+    const target = controls.target;
+    const offset = controls.object.position.clone().sub(target);
+    const next = THREE.MathUtils.clamp(
+      offset.length() * factor,
+      controls.minDistance,
+      controls.maxDistance,
+    );
+    offset.setLength(next);
+    controls.object.position.copy(target.clone().add(offset));
+    controls.update();
+  }, []);
+
+  const handleFocusPlugs = useCallback(() => {
+    const controls = controlsRef.current;
+    const mesh = selectedParts.length > 0 ? engine?.pickables.get(selectedParts[0]) : undefined;
+    if (!controls || !engine) {
+      return;
+    }
+    if (!mesh) {
+      const work = workRef.current;
+      if (work) {
+        controls.object.position.copy(work.position);
+        controls.target.copy(work.target);
+        controls.update();
+      }
+      return;
+    }
+    engine.scene.updateWorldMatrix(true, true);
+    const box = meshBox(mesh, new THREE.Box3());
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.025);
+    const camera = controls.object as THREE.PerspectiveCamera;
+    const fov = (camera.fov * Math.PI) / 180;
+    const distance = (radius / Math.sin(fov / 2)) * 3.4;
+    const direction = new THREE.Vector3(-0.82, 0.30, 0.48).normalize();
+    controls.target.copy(center);
+    controls.object.position.copy(center.clone().add(direction.multiplyScalar(distance)));
+    controls.update();
+  }, [engine, selectedParts]);
+
+  // Auto-focus spark plugs when unlocked if preference enabled
+  const prevUnlocked = useRef(isUnlocked);
+  useEffect(() => {
+    if (autoFocusCamera && isUnlocked && !prevUnlocked.current) {
+      handleFocusPlugs();
+    }
+    prevUnlocked.current = isUnlocked;
+  }, [autoFocusCamera, handleFocusPlugs, isUnlocked]);
+
+  const dpr: [number, number] =
+    detailLevel === 'low' ? [1, 1] : detailLevel === 'high' ? [1, 2] : [1, 1.5];
+
+  const hoveredInfo = hoveredName ? partsByMesh.get(hoveredName) ?? null : null;
+
+  if (error) {
+    return (
+      <VStack hAlign="center" vAlign="center" gap={2} height="100%" padding={4}>
+        <Text weight="semibold">3D-модель не загрузилась</Text>
+        <Text type="supporting" color="secondary">
+          {error}
+        </Text>
+      </VStack>
+    );
+  }
+
+  if (!engine) {
+    return (
+      <VStack hAlign="center" vAlign="center" gap={3} height="100%" padding={4} className="blueprint-grid">
+        <Spinner label="Загрузка модели двигателя" />
+        {progress !== null ? (
+          <div style={{width: '16rem'}}>
+            <ProgressBar label="Загрузка модели ВАЗ-2107" value={progress} hasValueLabel />
+          </div>
+        ) : null}
+      </VStack>
+    );
+  }
+
+  return (
+    <div
+      className="blueprint-grid"
+      style={{position: 'relative', width: '100%', height: '100%', overflow: 'hidden'}}
+    >
+      {/* Top-right viewer toolbar */}
+      <VStack
+        gap={1}
+        hAlign="end"
+        style={{position: 'absolute', top: '0.75rem', right: '0.75rem', zIndex: 6}}
+      >
+        <IconButton
+          label="Приблизить"
+          icon={<Icon icon={ZoomIn} size="sm" />}
+          size="sm"
+          variant="secondary"
+          onClick={() => handleZoom(0.8)}
+        />
+        <IconButton
+          label="Отдалить"
+          icon={<Icon icon={ZoomOut} size="sm" />}
+          size="sm"
+          variant="secondary"
+          onClick={() => handleZoom(1.25)}
+        />
+        <IconButton
+          label="Показать весь двигатель"
+          icon={<Icon icon={RotateCcw} size="sm" />}
+          size="sm"
+          variant="secondary"
+          onClick={handleReset}
+        />
+        <IconButton
+          label="Фокус на свечах"
+          icon={<Icon icon={Focus} size="sm" />}
+          size="sm"
+          variant="secondary"
+          onClick={handleFocusPlugs}
+        />
+        <Button
+          label="X-ray"
+          size="sm"
+          variant={isXray ? 'primary' : 'secondary'}
+          icon={<Icon icon={Eye} size="sm" />}
+          onClick={onToggleXray}
+        />
+        {isUnlocked ? (
+          <IconButton
+            label={isPlaying ? 'Пауза анимации' : 'Повторить анимацию шага'}
+            icon={<Icon icon={isPlaying ? Pause : Play} size="sm" />}
+            size="sm"
+            variant={isPlaying ? 'primary' : 'secondary'}
+            onClick={onTogglePlay}
+          />
+        ) : null}
+      </VStack>
+
+      {/* Hover hint chip */}
+      {showHints && hoveredInfo ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: '0.75rem',
+            bottom: '5.5rem',
+            zIndex: 6,
+            pointerEvents: 'none',
+          }}
+        >
+          <Card padding={2}>
+            <VStack gap={0.5}>
+              <Text type="label">{hoveredInfo.label}</Text>
+              <Text type="supporting" color="secondary">
+                Кат. № {hoveredInfo.pn} · нажмите для выбора
+              </Text>
+            </VStack>
+          </Card>
+        </div>
+      ) : null}
+
+      <Canvas
+        className="viewer-canvas"
+        camera={{position: [-0.8, 0.45, 0.45], fov: 38, near: 0.01, far: 60}}
+        dpr={dpr}
+        gl={{antialias: true}}
+        onCreated={({gl}) => {
+          gl.setClearColor(0x000000, 0);
+        }}
+      >
+        <ambientLight intensity={0.55} />
+        <directionalLight position={[-1.4, 2.2, 1.5]} intensity={1.6} />
+        <directionalLight position={[-1.5, 1.0, -1.6]} intensity={0.8} color="#cfe3ff" />
+        <directionalLight position={[1.6, 1.8, -0.8]} intensity={0.9} color="#ffe9c9" />
+        <Environment resolution={128} frames={1}>
+          <Lightformer
+            intensity={2.2}
+            position={[0, 2.5, 1]}
+            rotation-x={Math.PI / 2}
+            scale={[4, 4, 1]}
+          />
+          <Lightformer
+            intensity={1.3}
+            position={[-3, 1.2, 1]}
+            rotation-y={Math.PI / 2}
+            scale={[3, 3, 1]}
+          />
+          <Lightformer
+            intensity={1.5}
+            position={[3, 0.5, -2]}
+            rotation-y={-Math.PI / 2}
+            scale={[3, 3, 1]}
+          />
+          <Lightformer
+            intensity={0.7}
+            position={[0, -2, 0]}
+            rotation-x={-Math.PI / 2}
+            scale={[4, 4, 1]}
+          />
+        </Environment>
+        <EngineScene
+          engine={engine}
+          activeStep={activeStep}
+          isUnlocked={isUnlocked}
+          selectedParts={selectedParts}
+          onSelectPart={onSelectPart}
+          onHoverPart={setHoveredName}
+          isPlaying={isPlaying}
+          replayToken={replayToken}
+          onAnimationComplete={onAnimationComplete}
+          isXray={isXray}
+          controlsRef={controlsRef}
+          homeRef={homeRef}
+          workRef={workRef}
+        />
+      </Canvas>
+    </div>
+  );
+}
