@@ -5,12 +5,29 @@
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: postgres_strong_password
       POSTGRES_DB: shiftteam_db
-    ports:
-      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend/ShiftTeam.API
+    container_name: shiftteam_backend
+    restart: always
+    depends_on:
+      - postgres-db
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres-db;Port=5432;Database=shiftteam_db;Username=postgres;Password=postgres_strong_password
+
+  frontend:
+    build: ./frontend
+    container_name: shiftteam_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
 
 volumes:
   postgres_data:
